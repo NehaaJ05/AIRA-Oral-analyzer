@@ -1,101 +1,147 @@
-# Oral Analyser — Web (ASHA worker app)
+# AIRA — Oral Analyser (ASHA Worker Web App)
 
-A Vercel-hosted, offline-capable companion to the AIRA screening system.
-Camera capture, symptom logging, and the RED/AMBER/GREEN AI score all run
-**on the ASHA worker's own device, in the browser** — nothing needs a
-server round-trip to work, which matters for low/no-connectivity areas.
+An offline-oriented web companion for the AIRA oral-health screening prototype, designed to support ASHA workers with image capture, symptom recording, and experimental on-device image classification.
 
-Builds clean (`npx next build` verified) — 10 routes, no errors.
+The application performs image-quality checks and model inference in the browser. Patient records and screening results are stored locally using IndexedDB, allowing the core workflow to operate without a continuous backend connection after the application assets and model have been loaded.
+
+> **Important:** AIRA is an experimental screening-support prototype. Its model, classification thresholds, and risk indicators have not been clinically validated. Outputs are not medical diagnoses and must not replace examination by a qualified healthcare professional.
 
 ## Architecture
 
-```
+```text
 Browser camera (getUserMedia)
-        │
-        ▼
-  Captured frame (canvas)
-        │
-   ┌────┴────┐
-   ▼         ▼
-Quality    On-device TFLite
-check      (aira_oral_cancer.tflite,
-(blur       224x224 RGB → sigmoid)
-detection)      │
-   │            ▼
-   │      RED / AMBER / GREEN
-   └───────────┬─────────────┘
-               ▼
-      IndexedDB (local, offline)
-               │
-               ▼
-   [future] sync to AIRA backend
+        |
+        v
+Captured frame (canvas)
+        |
+   +----+----+
+   |         |
+   v         v
+Image      On-device TFLite
+quality    (aira_oral_cancer.tflite)
+check           |
+   |            v
+   |       RED / AMBER / GREEN
+   +-------+----+
+           |
+           v
+    IndexedDB (local storage)
+           |
+           v
+    [Planned] Backend sync
 ```
 
-The model loads via a `<script>` tag (see `app/layout.tsx`) rather than
-an npm import — `@tensorflow/tfjs-tflite`'s npm package expects to run as
-a plain browser global (this is genuinely how TensorFlow's own docs say
-to use it), and bundling it directly breaks webpack. If you ever see a
-"TensorFlow.js scripts did not load in time" error, it means the device
-was offline on **first load** before the scripts were cached — after
-that first load a browser will typically have them cached.
+## Features
 
-## What's real vs. prototype right now
+### Implemented
 
-**Working:**
-- Camera capture with live preview
-- Blur/quality check (Laplacian-variance based) with a retake prompt
-- On-device TFLite scoring using your uploaded model, exact thresholds
-  from spec (≥0.80 RED, 0.50–0.79 AMBER, <0.50 GREEN), sensitive
-  non-diagnostic wording for each band
-- Patient creation with a guaranteed-unique ID, symptom multiselect +
-  free-text notes, offline save to IndexedDB
-- Doctor view: patient list, per-patient longitudinal timeline with
-  editable notes
-- Nearest-facilities view (radial line-and-dot visual)
-- ASHA worker signup/login
+- Camera capture with live preview.
+- Image blur/quality assessment using Laplacian variance.
+- On-device TensorFlow Lite inference using the AIRA classification model.
+- Prototype RED / AMBER / GREEN classification bands:
+  - RED: score ≥ 0.80
+  - AMBER: score ≥ 0.50 and < 0.80
+  - GREEN: score < 0.50
+- Patient creation with unique identifiers.
+- Symptom selection and free-text notes.
+- Local offline storage using IndexedDB.
+- Doctor-facing patient list and longitudinal screening timeline.
+- Editable patient notes.
+- Nearest-facilities visualisation.
+- ASHA worker signup and login.
 
-**Prototype-only, needs real backing before field use:**
-- **Auth** — accounts live in `localStorage`, plaintext. Fine for a
-  hackathon demo, not fine for real patient data. Swap `lib/auth.ts` for
-  real auth against the AIRA backend.
-- **Sync** — screenings are stamped `PENDING` and never leave the
-  device yet. That's intentionally your teammate's part (the offline
-  queue + sync-on-reconnect work in the doc you shared).
-- **Hospitals** — `lib/hospitals.ts` is mock data. Swap for a real
-  facility lookup once you have geolocation + an API.
-- **Existing-patient lookup** — capture always creates a new patient
-  record. Add a search/select-existing step if repeat visits matter for
-  your demo.
+### Prototype limitations and pending work
 
-## Local setup
+| Component | Current status |
+|---|---|
+| Authentication | LocalStorage-based prototype; plaintext credentials |
+| Patient storage | IndexedDB; local device storage |
+| Backend synchronisation | Not implemented |
+| Hospital information | Mock facility data |
+| Existing-patient lookup | Not implemented in the base version |
+| Clinical validation | Not performed |
+
+These components require further development before any real-world deployment involving patient data.
+
+## Machine Learning
+
+The application uses the `aira_oral_cancer.tflite` model for browser-based image classification.
+
+The inference pipeline expects a 224 × 224 RGB image and produces a sigmoid output used by the application's prototype classification logic.
+
+The model output and RED / AMBER / GREEN thresholds are experimental. They should not be interpreted as a clinically established measure of oral cancer risk.
+
+## Technology Stack
+
+- **Frontend:** Next.js, React, TypeScript
+- **Machine Learning:** TensorFlow.js and TensorFlow Lite
+- **Image processing:** Browser Canvas API
+- **Camera:** MediaDevices API (`getUserMedia`)
+- **Local storage:** IndexedDB and LocalStorage
+- **Deployment:** Vercel
+
+## Local Setup
+
+### Prerequisites
+
+- Node.js and npm
+- A modern browser
+- Camera access for image capture
+
+### Installation
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`, allow camera access, sign up as a worker.
+Open `http://localhost:3000` in your browser and allow camera access.
 
-## Deploying to Vercel
+For a reproducible installation, use `npm ci` when the committed lockfile is available and consistent with `package.json`.
+
+## Deployment
+
+The application can be deployed using Vercel.
 
 ```bash
-npm install -g vercel   # once
-vercel                  # from this folder, follow the prompts
+npm install -g vercel
+vercel
 ```
 
-Or connect the repo at vercel.com and it'll auto-detect Next.js — no
-extra config needed. The model file sits in `public/models/`, so it
-deploys automatically with everything else.
+Alternatively, connect the GitHub repository to Vercel and configure it as a Next.js project.
 
-**Note on HTTPS:** browsers only allow camera access (`getUserMedia`) on
-HTTPS or `localhost`. Vercel serves everything over HTTPS by default, so
-this isn't a problem once deployed — it only matters if you test on a
-plain `http://` LAN address.
+Camera access requires HTTPS or localhost. Vercel provides HTTPS by default.
 
-## Files that matter most
+## Offline Behaviour
 
-- `lib/inference.ts` — model loading + scoring
-- `lib/quality.ts` — blur detection
-- `lib/storage.ts` — IndexedDB, unique patient ID generation
-- `app/capture/page.tsx` — the main screening flow
-- `app/doctor/[patientId]/page.tsx` — longitudinal report view
+The screening workflow uses browser-side inference and IndexedDB storage, reducing dependence on a continuous network connection.
+
+However, the initial application load requires the relevant application assets, TensorFlow.js scripts, and model to be available. Reliable first-load offline operation requires an appropriate caching or service-worker strategy.
+
+Screening records currently remain on the device. Automatic backend synchronisation has not yet been implemented.
+
+## Important Files
+
+| File | Purpose |
+|---|---|
+| `lib/inference.ts` | Model loading and image scoring |
+| `lib/quality.ts` | Image-quality and blur checks |
+| `lib/storage.ts` | IndexedDB storage and patient IDs |
+| `app/capture/page.tsx` | Main screening workflow |
+| `app/doctor/[patientId]/page.tsx` | Patient timeline and report view |
+| `public/models/aira_oral_cancer.tflite` | TFLite classification model |
+
+## Privacy and Safety
+
+- Patient information is currently stored locally in the browser.
+- Authentication uses a prototype LocalStorage implementation and is not suitable for protecting real patient accounts.
+- Local browser storage should not be treated as encrypted or secure medical-record storage.
+- Do not use real patient information in public demonstrations or deployments without appropriate security, consent, and data-protection safeguards.
+- Model outputs are experimental and must not be used to make clinical decisions.
+
+## Project Status
+
+AIRA is an evolving prototype combining machine learning-based oral image classification with a browser-based screening and patient-record workflow.
+
+Future development includes secure authentication, backend synchronisation, real facility data, improved patient lookup, Raspberry Pi camera integration, and further model evaluation.
+
